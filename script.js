@@ -10,7 +10,7 @@ const SimulationState = {
 };
 
 // ==================== INITIALIZATION ====================
-google.charts.load('current', { 
+google.charts.load('current', {
     packages: ['corechart'],
     callback: () => {
         SimulationState.googleChartsLoaded = true;
@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeModelSelection();
     initializeInputValidation();
     setDefaultValues();
-    
+
     setTimeout(() => {
         showToast('Welcome to M/G/c Queue Simulator! Configure Gamma parameters and run simulation.', 'info', 4500);
     }, 800);
@@ -38,17 +38,17 @@ document.addEventListener('DOMContentLoaded', () => {
 function initializeTheme() {
     const themeToggle = document.getElementById('theme-toggle');
     if (!themeToggle) return;
-    
+
     document.documentElement.setAttribute('data-theme', SimulationState.isDarkMode ? 'dark' : 'light');
     themeToggle.checked = SimulationState.isDarkMode;
-    
+
     themeToggle.addEventListener('change', () => {
         SimulationState.isDarkMode = !SimulationState.isDarkMode;
         document.documentElement.setAttribute('data-theme', SimulationState.isDarkMode ? 'dark' : 'light');
         localStorage.setItem('theme', SimulationState.isDarkMode ? 'dark' : 'light');
-        
+
         showToast(`Switched to ${SimulationState.isDarkMode ? 'Dark' : 'Light'} Mode`, 'info', 2500);
-        
+
         if (SimulationState.simulationData && SimulationState.googleChartsLoaded) {
             setTimeout(redrawAllCharts, 300);
         }
@@ -58,20 +58,20 @@ function initializeTheme() {
 // ==================== MODEL SELECTION ====================
 function initializeModelSelection() {
     document.querySelectorAll('.model-option').forEach(option => {
-        option.addEventListener('click', function() {
+        option.addEventListener('click', function () {
             document.querySelectorAll('.model-option').forEach(opt => opt.classList.remove('active'));
             this.classList.add('active');
-            
+
             const model = this.getAttribute('data-model');
             SimulationState.currentModel = model;
-            
+
             document.getElementById('selected-model-display').innerHTML = `
                 <div class="selected-model-header">
                     <i class="fas fa-check-circle me-2"></i>Selected Model:
                 </div>
                 <div class="badge bg-primary fs-5 px-3 py-2">${model}</div>
             `;
-            
+
             validateUtilization();
             showToast(`Model changed to ${model} (Poisson arrivals + Gamma service times)`, 'info', 2500);
         });
@@ -96,17 +96,17 @@ function validateUtilization() {
     const serviceMeanTime = parseFloat(document.getElementById('service-mean-time').value);
     const shapeK = parseFloat(document.getElementById('service-shape-k').value);
     const model = SimulationState.currentModel;
-    
+
     if (!arrivalMean || !serviceMeanTime || !shapeK || !model) return;
-    
+
     const c = parseInt(model.split('/')[2]);
     const lambda = 1 / arrivalMean;  // arrivals per minute
     const mu = 1 / serviceMeanTime;  // services per minute per server
     const utilization = lambda / (c * mu);
-    
+
     const warningEl = document.getElementById('utilization-warning');
     const warningText = document.getElementById('warning-text');
-    
+
     if (utilization >= 1) {
         warningEl.className = 'alert alert-danger';
         warningText.innerHTML = `<i class="fas fa-exclamation-triangle me-2"></i>System unstable! Utilization ρ = ${utilization.toFixed(2)} ≥ 1. Reduce arrival rate or add servers.`;
@@ -122,9 +122,9 @@ function validateUtilization() {
     } else {
         warningEl.style.display = 'none';
     }
-    
+
     document.getElementById('stat-utilization').textContent = `${Math.min(99, Math.round(utilization * 100))}%`;
-    
+
     // Update chart label with current k value
     document.getElementById('chart-k-value').textContent = shapeK.toFixed(1);
 }
@@ -132,54 +132,54 @@ function validateUtilization() {
 // ==================== SIMULATION CORE ====================
 function runSimulation() {
     if (!validateInputs()) return;
-    
+
     document.getElementById('loading-overlay').style.display = 'flex';
-    
+
     const arrivalMean = parseFloat(document.getElementById('mean-arrival').value);
     const serviceMeanTime = parseFloat(document.getElementById('service-mean-time').value);
     const shapeK = parseFloat(document.getElementById('service-shape-k').value);
     const simulationTime = parseInt(document.getElementById('simulation-time').value);
     const model = SimulationState.currentModel;
     const c = parseInt(model.split('/')[2]);
-    
+
     const lambda = 1 / arrivalMean;
     const mu = 1 / serviceMeanTime;
     const utilization = lambda / (c * mu);
-    
+
     if (utilization >= 1) {
         showToast('System is unstable! Utilization ≥ 1. Adjust parameters.', 'error', 4000);
         document.getElementById('loading-overlay').style.display = 'none';
         return;
     }
-    
+
     setTimeout(() => {
         try {
             let simulationResult;
             let theoreticalParams;
-            
+
             // Generate interarrival times (Poisson process = exponential inter-arrivals)
             const interarrivals = generateInterarrivals(arrivalMean, simulationTime);
-            
+
             // Generate Gamma-distributed service times
             const serviceTimes = interarrivals.map(() => roundTo(gammaRandom(shapeK, serviceMeanTime), 2));
-            
+
             // Run queue simulation
             simulationResult = simulateQueue(interarrivals, serviceTimes, c);
-            
+
             // Calculate theoretical values based on M/G/c model
             if (c === 1) {
                 theoreticalParams = calculateMG1Params(lambda, serviceMeanTime, shapeK);
             } else {
                 theoreticalParams = calculateMGCParams(lambda, serviceMeanTime, c, shapeK);
             }
-            
+
             // Update UI with results
             updateSimulationTables(simulationResult, c);
             updateCPTable(arrivalMean);
             updateKPIs(theoreticalParams, simulationResult);
             updateStats(simulationResult);
             updateServerStats(simulationResult, c);
-            
+
             // Store simulation data for charts
             SimulationState.simulationData = {
                 arrival: simulationResult.arrivalTimes,
@@ -188,16 +188,16 @@ function runSimulation() {
                 queueLength: simulationResult.queueLengths,
                 shapeK: shapeK
             };
-            
+
             // Draw charts AFTER Google Charts is loaded
             waitForCharts(() => {
                 generateGraphs(SimulationState.simulationData);
                 document.getElementById('loading-overlay').style.display = 'none';
                 showToast('M/G/c Simulation completed successfully!', 'success', 3500);
-                
+
                 document.querySelector('.stats-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             });
-            
+
         } catch (error) {
             console.error('Simulation error:', error);
             showToast(`Simulation error: ${error.message}`, 'error', 5000);
@@ -223,33 +223,33 @@ function waitForCharts(callback, attempts = 0) {
 function gammaRandom(shape, scale) {
     // For shape >= 1, use Marsaglia-Tsang method
     if (shape >= 1) {
-        const d = shape - 1/3;
+        const d = shape - 1 / 3;
         const c = 1 / Math.sqrt(9 * d);
-        
+
         while (true) {
             let x, v;
             do {
                 x = normalRandom(0, 1);
                 v = 1 + c * x;
             } while (v <= 0);
-            
+
             v = v * v * v;
             const u = Math.random();
-            
+
             if (u < 1 - 0.0331 * x * x * x * x) {
                 return d * v * scale;
             }
-            
+
             if (Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) {
                 return d * v * scale;
             }
         }
-    } 
+    }
     // For shape < 1, use transformation method
     else {
         const result = gammaRandom(shape + 1, scale);
         const u = Math.random();
-        return result * Math.pow(u, 1/shape);
+        return result * Math.pow(u, 1 / shape);
     }
 }
 
@@ -258,7 +258,7 @@ function normalRandom(mean = 0, stdDev = 1) {
     let u = 0, v = 0;
     while (u === 0) u = Math.random();
     while (v === 0) v = Math.random();
-    
+
     const z0 = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
     return z0 * stdDev + mean;
 }
@@ -284,17 +284,17 @@ function cpCalc(arrivalMean) {
     let count = 0;
     const cparray = [];
     const cplookuparray = [];
-    
+
     while (cp < 0.9999 && count < 200) {
         const calc = Math.exp(-arrivalMean) * Math.pow(arrivalMean, count) / factorial(count);
         const prevCp = cp;
         cp += calc;
-        
+
         cplookuparray.push(prevCp);
         cparray.push(Math.min(cp, 1));
         count++;
     }
-    
+
     return [cparray, cplookuparray];
 }
 
@@ -302,27 +302,27 @@ function cpCalc(arrivalMean) {
 function generateInterarrivals(mean, maxTime) {
     const interarrivals = [0];
     let totalTime = 0;
-    
+
     try {
         const [cparray, cplookuparray] = cpCalc(mean);
-        
+
         while (totalTime < maxTime) {
             const random = Math.random();
             let interarrival = 1;
-            
+
             for (let j = 0; j < cplookuparray.length; j++) {
                 if (random >= cplookuparray[j] && random < cparray[j]) {
                     interarrival = j + 1;
                     break;
                 }
             }
-            
+
             interarrivals.push(interarrival);
             totalTime += interarrival;
         }
-        
+
         if (totalTime > maxTime) interarrivals.pop();
-        
+
         return interarrivals;
     } catch (error) {
         console.error('CP calculation failed, using exponential distribution:', error);
@@ -339,58 +339,58 @@ function generateInterarrivals(mean, maxTime) {
 function simulateQueue(interarrivals, serviceTimes, serverCount) {
     const arrivalTimes = [0];
     let currentTime = 0;
-    
+
     for (let i = 1; i < interarrivals.length; i++) {
         currentTime += interarrivals[i];
         arrivalTimes.push(roundTo(currentTime, 2));
     }
-    
+
     const serverEndTimes = new Array(serverCount).fill(0);
     const queueLengths = [];
-    
+
     const startTimes = [];
     const endTimes = [];
     const waitTimes = [];
     const turnaroundTimes = [];
     const responseTimes = [];
     const servers = [];
-    
+
     for (let i = 0; i < arrivalTimes.length; i++) {
         const arrival = arrivalTimes[i];
         const service = serviceTimes[i];
-        
+
         let serverIndex = 0;
         let earliestEndTime = serverEndTimes[0];
-        
+
         for (let s = 1; s < serverCount; s++) {
             if (serverEndTimes[s] < earliestEndTime) {
                 earliestEndTime = serverEndTimes[s];
                 serverIndex = s;
             }
         }
-        
+
         const startTime = Math.max(arrival, serverEndTimes[serverIndex]);
         const endTime = startTime + service;
         const waitTime = Math.max(0, startTime - arrival);
         const turnaroundTime = endTime - arrival;
-        
+
         let queuedCustomers = 0;
         for (let s = 0; s < serverCount; s++) {
             if (serverEndTimes[s] > arrival) queuedCustomers++;
         }
         const currentQueueLength = Math.max(0, queuedCustomers - serverCount);
         queueLengths.push(currentQueueLength);
-        
+
         startTimes.push(roundTo(startTime, 2));
         endTimes.push(roundTo(endTime, 2));
         waitTimes.push(roundTo(waitTime, 2));
         turnaroundTimes.push(roundTo(turnaroundTime, 2));
         responseTimes.push(roundTo(waitTime + service, 2));
         servers.push(serverIndex + 1);
-        
+
         serverEndTimes[serverIndex] = endTime;
     }
-    
+
     return {
         interarrivals,
         arrivalTimes,
@@ -413,13 +413,13 @@ function calculateMG1Params(lambda, serviceMeanTime, shapeK) {
     const mu = 1 / serviceMeanTime;
     const rho = lambda / mu;
     const Cs_squared = 1 / shapeK; // Squared coefficient of variation for Gamma
-    
+
     // Pollaczek-Khinchin formula for Wq
     const wq = (rho * serviceMeanTime * (1 + Cs_squared)) / (2 * (1 - rho));
     const lq = lambda * wq;
     const ws = wq + serviceMeanTime;
     const ls = lambda * ws;
-    
+
     return { rho, lq, wq, ws, ls, Cs_squared };
 }
 
@@ -428,16 +428,16 @@ function calculateMGCParams(lambda, serviceMeanTime, c, shapeK) {
     const mu = 1 / serviceMeanTime;
     const rho = lambda / (c * mu);
     const Cs_squared = 1 / shapeK;
-    
+
     // First calculate M/M/c parameters
     const mmParams = calculateMMcParams(lambda, mu, c);
-    
+
     // Allen-Cunneen approximation for Wq in M/G/c
     const wq = mmParams.wq * ((1 + Cs_squared) / 2);
     const lq = lambda * wq;
     const ws = wq + serviceMeanTime;
     const ls = lambda * ws;
-    
+
     return { rho, lq, wq, ws, ls, Cs_squared };
 }
 
@@ -453,21 +453,21 @@ function calculateMMcParams(lambda, mu, c) {
     const wq = lq / lambda;
     const ws = wq + (1 / mu);
     const ls = lambda * ws;
-    
+
     return { rho, p0, lq, wq, ws, ls };
 }
 
 // ==================== CHART GENERATION ====================
 function generateGraphs(data) {
     if (!data) return;
-    
+
     if (!SimulationState.googleChartsLoaded) {
         console.log('Google Charts not loaded yet, storing data for later...');
         SimulationState.pendingChartData = data;
         showToast('Loading chart library...', 'info', 2000);
         return;
     }
-    
+
     drawArrivalChart(data.arrival || []);
     drawServiceTimeChart(data.service || [], data.shapeK || 1);
     drawTurnAroundTimeChart(data.turnAround || []);
@@ -477,16 +477,16 @@ function generateGraphs(data) {
 function drawArrivalChart(arrivalTimes) {
     const container = document.getElementById('linechart');
     if (!container) return;
-    
+
     try {
         const data = new google.visualization.DataTable();
         data.addColumn('number', 'Customer');
         data.addColumn('number', 'Arrival Time (min)');
-        
+
         arrivalTimes.forEach((time, index) => {
             data.addRow([index + 1, time]);
         });
-        
+
         const options = {
             title: 'Poisson Arrival Pattern',
             curveType: 'function',
@@ -518,7 +518,7 @@ function drawArrivalChart(arrivalTimes) {
             tooltip: { isHtml: true },
             explorer: { actions: ['dragToZoom', 'rightClickToReset'], maxZoomIn: 0.1 }
         };
-        
+
         const chart = new google.visualization.LineChart(container);
         chart.draw(data, options);
         SimulationState.charts.arrival = chart;
@@ -531,16 +531,16 @@ function drawArrivalChart(arrivalTimes) {
 function drawServiceTimeChart(serviceTimes, shapeK) {
     const container = document.getElementById('linechart-service');
     if (!container) return;
-    
+
     try {
         const data = new google.visualization.DataTable();
         data.addColumn('number', 'Customer');
         data.addColumn('number', 'Service Time (min)');
-        
+
         serviceTimes.forEach((time, index) => {
             data.addRow([index + 1, time]);
         });
-        
+
         const options = {
             title: `Gamma Service Times (Shape k = ${shapeK.toFixed(1)})`,
             legend: { position: 'bottom' },
@@ -569,7 +569,7 @@ function drawServiceTimeChart(serviceTimes, shapeK) {
             bar: { groupWidth: '70%' },
             tooltip: { isHtml: true }
         };
-        
+
         const chart = new google.visualization.ColumnChart(container);
         chart.draw(data, options);
         SimulationState.charts.service = chart;
@@ -582,16 +582,16 @@ function drawServiceTimeChart(serviceTimes, shapeK) {
 function drawTurnAroundTimeChart(turnAroundTimes) {
     const container = document.getElementById('linechart-turnAround');
     if (!container) return;
-    
+
     try {
         const data = new google.visualization.DataTable();
         data.addColumn('number', 'Customer');
         data.addColumn('number', 'Turnaround Time (min)');
-        
+
         turnAroundTimes.forEach((time, index) => {
             data.addRow([index + 1, time]);
         });
-        
+
         const options = {
             title: 'Turnaround Time Analysis',
             height: 400,
@@ -622,7 +622,7 @@ function drawTurnAroundTimeChart(turnAroundTimes) {
             tooltip: { isHtml: true },
             explorer: { actions: ['dragToZoom', 'rightClickToReset'], maxZoomIn: 0.1 }
         };
-        
+
         const chart = new google.visualization.LineChart(container);
         chart.draw(data, options);
         SimulationState.charts.turnaround = chart;
@@ -635,18 +635,18 @@ function drawTurnAroundTimeChart(turnAroundTimes) {
 function drawQueueLengthChart(queueLengths) {
     const container = document.getElementById('queue-length-chart');
     if (!container) return;
-    
+
     try {
         const data = new google.visualization.DataTable();
         data.addColumn('number', 'Time (min)');
         data.addColumn('number', 'Queue Length');
-        
+
         queueLengths.forEach((length, index) => {
             if (index < queueLengths.length - 1) {
                 data.addRow([index, length]);
             }
         });
-        
+
         const options = {
             title: 'Queue Length Dynamics',
             height: 400,
@@ -677,7 +677,7 @@ function drawQueueLengthChart(queueLengths) {
             tooltip: { isHtml: true },
             explorer: { actions: ['dragToZoom', 'rightClickToReset'], maxZoomIn: 0.1 }
         };
-        
+
         const chart = new google.visualization.AreaChart(container);
         chart.draw(data, options);
         SimulationState.charts.queue = chart;
@@ -695,11 +695,11 @@ function getCSSVar(variable) {
 function updateSimulationTables(simulation, serverCount) {
     const tbody = document.getElementById('simulation_table');
     if (!tbody) return;
-    
+
     tbody.innerHTML = '';
-    
+
     const maxRows = Math.min(simulation.totalCustomers, 200);
-    
+
     for (let i = 0; i < maxRows; i++) {
         const row = document.createElement('tr');
         row.innerHTML = `
@@ -716,7 +716,7 @@ function updateSimulationTables(simulation, serverCount) {
         `;
         tbody.appendChild(row);
     }
-    
+
     if (simulation.totalCustomers > 200) {
         const noticeRow = document.createElement('tr');
         noticeRow.innerHTML = `
@@ -732,13 +732,13 @@ function updateSimulationTables(simulation, serverCount) {
 function updateCPTable(arrivalMean) {
     const tbody = document.getElementById('cp_table');
     if (!tbody) return;
-    
+
     tbody.innerHTML = '';
-    
+
     try {
         const [cparray, cplookuparray] = cpCalc(arrivalMean);
         const maxEntries = Math.min(15, cparray.length);
-        
+
         for (let i = 0; i < maxEntries; i++) {
             const row = document.createElement('tr');
             row.innerHTML = `
@@ -748,7 +748,7 @@ function updateCPTable(arrivalMean) {
             `;
             tbody.appendChild(row);
         }
-        
+
         if (cparray.length > maxEntries) {
             const noticeRow = document.createElement('tr');
             noticeRow.innerHTML = `
@@ -783,7 +783,7 @@ function updateStats(simulation) {
     const totalCustomers = simulation.totalCustomers;
     const avgWait = simulation.waitTimes.reduce((a, b) => a + b, 0) / totalCustomers;
     const avgTurnaround = simulation.turnaroundTimes.reduce((a, b) => a + b, 0) / totalCustomers;
-    
+
     document.getElementById('stat-arrivals').textContent = totalCustomers;
     document.getElementById('stat-wait').textContent = avgWait.toFixed(2);
     document.getElementById('stat-turnaround').textContent = avgTurnaround.toFixed(2);
@@ -792,15 +792,15 @@ function updateStats(simulation) {
 function updateServerStats(simulation, serverCount) {
     const container = document.getElementById('server-stats-container');
     if (!container) return;
-    
+
     container.innerHTML = '';
-    
-    const serverStats = Array(serverCount).fill().map(() => ({ 
-        customers: 0, 
+
+    const serverStats = Array(serverCount).fill().map(() => ({
+        customers: 0,
         busyTime: 0,
         totalServiceTime: 0
     }));
-    
+
     for (let i = 0; i < simulation.servers.length; i++) {
         const serverIndex = simulation.servers[i] - 1;
         if (serverIndex >= 0 && serverIndex < serverCount) {
@@ -808,15 +808,15 @@ function updateServerStats(simulation, serverCount) {
             serverStats[serverIndex].totalServiceTime += simulation.serviceTimes[i];
         }
     }
-    
+
     const totalTime = simulation.totalTime || 1;
-    
+
     for (let i = 0; i < serverCount; i++) {
         const utilization = (serverStats[i].totalServiceTime / totalTime) * 100;
-        const avgServiceTime = serverStats[i].customers > 0 
-            ? (serverStats[i].totalServiceTime / serverStats[i].customers) 
+        const avgServiceTime = serverStats[i].customers > 0
+            ? (serverStats[i].totalServiceTime / serverStats[i].customers)
             : 0;
-        
+
         const col = document.createElement('div');
         col.className = `col-md-${Math.floor(12 / serverCount)} mb-4`;
         col.innerHTML = `
@@ -861,25 +861,25 @@ function validateInputs() {
             return false;
         }
     }
-    
+
     const shapeK = parseFloat(document.getElementById('service-shape-k').value);
     if (shapeK < 0.1) {
         showToast('Shape parameter (k) must be ≥ 0.1', 'warning', 3000);
         document.getElementById('service-shape-k').focus();
         return false;
     }
-    
+
     return true;
 }
 
 function resetSimulation() {
     if (!confirm('Reset simulation? All current results will be lost.')) return;
-    
+
     document.getElementById('simulation-time').value = '480';
     document.getElementById('mean-arrival').value = '5';
     document.getElementById('service-mean-time').value = '6';
     document.getElementById('service-shape-k').value = '1';
-    
+
     document.getElementById('simulation_table').innerHTML = `
         <tr>
             <td colspan="10" class="text-center py-5 text-muted">
@@ -889,7 +889,7 @@ function resetSimulation() {
             </td>
         </tr>
     `;
-    
+
     document.getElementById('cp_table').innerHTML = `
         <tr>
             <td colspan="3" class="text-center py-5 text-muted">
@@ -899,13 +899,13 @@ function resetSimulation() {
             </td>
         </tr>
     `;
-    
-    ['stat-arrivals', 'stat-utilization', 'stat-wait', 'stat-turnaround', 
-     'kpi-lq', 'kpi-wq', 'kpi-ws', 'kpi-ls'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = id.includes('utilization') ? '0%' : '0.00';
-    });
-    
+
+    ['stat-arrivals', 'stat-utilization', 'stat-wait', 'stat-turnaround',
+        'kpi-lq', 'kpi-wq', 'kpi-ws', 'kpi-ls'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = id.includes('utilization') ? '0%' : '0.00';
+        });
+
     document.getElementById('server-stats-container').innerHTML = `
         <div class="col-12 text-center py-5">
             <i class="fas fa-server fa-3x text-muted mb-3"></i>
@@ -913,16 +913,16 @@ function resetSimulation() {
             <p class="text-muted">Select M/G/c model and configure Gamma parameters</p>
         </div>
     `;
-    
+
     ['linechart', 'linechart-service', 'linechart-turnAround', 'queue-length-chart'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '<div class="text-center py-5 text-muted">Chart will appear after simulation</div>';
     });
-    
+
     SimulationState.simulationData = null;
     SimulationState.charts = {};
     SimulationState.pendingChartData = null;
-    
+
     document.querySelectorAll('.model-option').forEach(opt => opt.classList.remove('active'));
     document.querySelector('.model-option[data-model="M/G/1"]').classList.add('active');
     SimulationState.currentModel = 'M/G/1';
@@ -932,9 +932,9 @@ function resetSimulation() {
         </div>
         <div class="badge bg-primary">M/G/1</div>
     `;
-    
+
     validateUtilization();
-    
+
     showToast('Simulation reset successfully', 'info', 2500);
 }
 
@@ -945,7 +945,7 @@ function showToast(message, type = 'info', duration = 3000) {
         warning: 'linear-gradient(135deg, #ffd166, #ff9e64)',
         info: 'linear-gradient(135deg, #4361ee, #3a0ca3)'
     };
-    
+
     Toastify({
         text: message,
         duration: duration,
@@ -987,7 +987,7 @@ function initializeEventListeners() {
         e.preventDefault();
         showHelp();
     });
-    
+
     document.querySelector('.export-data-link')?.addEventListener('click', (e) => {
         e.preventDefault();
         if (SimulationState.simulationData) {
@@ -996,7 +996,7 @@ function initializeEventListeners() {
             showToast('No simulation data to export. Run an M/G/c simulation first.', 'warning', 3000);
         }
     });
-    
+
     document.getElementById('toggle-animation')?.addEventListener('click', () => {
         SimulationState.isAnimating = !SimulationState.isAnimating;
         document.getElementById('toggle-animation').innerHTML = `
@@ -1005,7 +1005,7 @@ function initializeEventListeners() {
         `;
         if (SimulationState.simulationData) redrawAllCharts();
     });
-    
+
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
@@ -1024,7 +1024,7 @@ function exportSimulationData() {
         showToast('No simulation data available', 'warning', 3000);
         return;
     }
-    
+
     const shapeK = document.getElementById('service-shape-k').value;
     const data = {
         model: SimulationState.currentModel,
@@ -1048,7 +1048,7 @@ function exportSimulationData() {
             ls: document.getElementById('kpi-ls').textContent
         }
     };
-    
+
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1058,7 +1058,7 @@ function exportSimulationData() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    
+
     showToast('M/G/c simulation data exported successfully!', 'success', 3000);
 }
 
@@ -1070,13 +1070,13 @@ function redrawAllCharts() {
 }
 
 // Handle chart tab switching
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     const chartTabs = document.querySelectorAll('#chartTabs button[data-bs-toggle="tab"]');
     chartTabs.forEach(tab => {
         tab.addEventListener('shown.bs.tab', function (e) {
             const target = e.target.getAttribute('data-bs-target');
             if (SimulationState.simulationData && SimulationState.googleChartsLoaded) {
-                switch(target) {
+                switch (target) {
                     case '#arrival-chart':
                         drawArrivalChart(SimulationState.simulationData.arrival);
                         break;
